@@ -11,7 +11,7 @@ load_dotenv()
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql+asyncpg://postgres:<DB_PASSWORD>@localhost:5432/urbanbank",
+    "postgresql+asyncpg://postgres:<DB_PASSWORD>@db:5432/urbanbank",
 )
 
 engine = create_async_engine(
