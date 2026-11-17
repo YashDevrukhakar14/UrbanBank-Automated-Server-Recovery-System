@@ -171,4 +171,3 @@ function CreateUser({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
-
