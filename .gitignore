@@ -1,0 +1,46 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.db
+*.sqlite3
+
+# Node / Frontend
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Environment & secrets (only *.example files are tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+k8s/**/secret.local.yaml
+
+# Local artifacts
+*.zip
+backups/*
+!backups/.gitkeep
+reports/*
+!reports/.gitkeep
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Logs
+*.log

@@ -1,0 +1,219 @@
+# ======================================================================
+# UrbanBank Complete Jenkins + Application Stack
+# ======================================================================
+# This docker-compose file sets up:
+# 1. Jenkins CI/CD server (with Docker-in-Docker)
+# 2. PostgreSQL database
+# 3. Backend API (FastAPI)
+# 4. Frontend (React)
+# 5. Prometheus (Metrics collection)
+# 6. Grafana (Dashboards)
+# 7. Postgres Exporter (Database monitoring)
+#
+# Usage:
+#   docker compose -f docker-compose.jenkins.full.yml up -d
+# ======================================================================
+
+version: '3.8'
+
+services:
+  # ====================================================================
+  # JENKINS - CI/CD Server
+  # ====================================================================
+  jenkins:
+    image: jenkins/jenkins:lts
+    container_name: urbanbank-jenkins
+    user: root
+    privileged: true
+    ports:
+      - "8081:8080"      # Jenkins Web UI (Changed to 8081 to avoid Frontend collision)
+      - "50000:50000"    # Jenkins agent port
+    environment:
+      JAVA_OPTS: |
+        -Djenkins.install.runSetupWizard=false
+        -Xmx2048m
+        -Xms512m
+      JENKINS_OPTS: "--prefix=/jenkins"
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./Jenkinsfile:/var/jenkins_home/Jenkinsfile:ro
+    networks:
+      - urbanbank_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/jenkins/jnlpJars/jenkins-cli.jar"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  # ====================================================================
+  # DATABASE - PostgreSQL
+  # ====================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: urbanbank-db
+    environment:
+      POSTGRES_DB: urbanbank
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: <CHANGE_ME>
+    ports:
+      - "5432:5432"
+    volumes:
+      - urbanbank_pgdata:/var/lib/postgresql/data
+    networks:
+      - urbanbank_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d urbanbank"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ====================================================================
+  # BACKEND - FastAPI Application
+  # ====================================================================
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: urbanbank-backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:<DB_PASSWORD>@db:5432/urbanbank
+      SECRET_KEY: change-me-in-production
+      LOG_LEVEL: INFO
+      METRIC_COLLECTION_INTERVAL_SECONDS: 120
+      BRANCH_AUTO_HEAL_INTERVAL_SECONDS: 60
+    ports:
+      - "8000:8000"
+    networks:
+      - urbanbank_network
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ====================================================================
+  # FRONTEND - React Application
+  # ====================================================================
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: urbanbank-frontend
+    ports:
+      - "8080:80"
+    networks:
+      - urbanbank_network
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ====================================================================
+  # PROMETHEUS - Metrics Collection
+  # ====================================================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: urbanbank-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - urbanbank_network
+    depends_on:
+      - backend
+      - postgres_exporter
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ====================================================================
+  # GRAFANA - Visualization Dashboards
+  # ====================================================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: urbanbank-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: <CHANGE_ME>
+      GF_INSTALL_PLUGINS: grafana-clock-panel
+      GF_UNIFIED_ALERTING_ENABLED: "true"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3001:3000"
+    networks:
+      - urbanbank_network
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ====================================================================
+  # POSTGRES EXPORTER - Database Metrics
+  # ====================================================================
+  postgres_exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: urbanbank-postgres-exporter
+    environment:
+      DATA_SOURCE_NAME: postgresql://postgres:<DB_PASSWORD>@db:5432/urbanbank?sslmode=disable
+    ports:
+      - "9187:9187"
+    networks:
+      - urbanbank_network
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9187/metrics"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+# ====================================================================
+# NETWORKS
+# ====================================================================
+networks:
+  urbanbank_network:
+    driver: bridge
+
+# ====================================================================
+# VOLUMES
+# ====================================================================
+volumes:
+  urbanbank_pgdata:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+  jenkins_home:
+    driver: local
