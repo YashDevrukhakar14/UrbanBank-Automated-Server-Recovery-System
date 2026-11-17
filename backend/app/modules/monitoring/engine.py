@@ -322,6 +322,15 @@ class MonitoringEngine:
                     report.auto_recoveries += 1
                 continue
 
+            # A new simulated fault on a server that already has an open incident is
+            # grouped into that incident; link it so the fault shows where it landed.
+            fault = faults.get(server_id)
+            if fault is not None and incident.fault_injection_id != fault.id:
+                incident.fault_injection_id = fault.id
+                incidents.add_event(session, incident, "fault_linked",
+                                    f"Simulated {fault.scenario.replace('_', ' ')} fault grouped into this incident",
+                                    data={"fault_id": fault.id}, at=now)
+
             # Group new alerts into the open incident.
             for alert in new_alerts_by_server.get(server_id, []):
                 alert.incident_id = incident.id

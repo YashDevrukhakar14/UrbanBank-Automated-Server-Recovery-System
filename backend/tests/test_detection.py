@@ -113,3 +113,18 @@ async def test_paused_monitoring_skips_cycle(client, login, cycles, session_fact
     assert report.skipped == "paused"
     async with session_factory() as s:
         assert (await s.execute(select(func.count(MetricSample.id)))).scalar_one() == 0
+
+
+async def test_new_fault_on_server_with_open_incident_is_linked(client, login, cycles, session_factory, core_server):
+    first = await inject(client, login, core_server.id, "disk_critical", "critical")
+    await cycles(2)
+    await client.post(f"/api/v1/simulation/faults/{first['id']}/clear", headers=await login("engineer"))
+    await cycles(1)
+    second = await inject(client, login, core_server.id, "service_unavailable", "critical")
+    await cycles(1)
+    async with session_factory() as s:
+        incidents = list((await s.execute(select(Incident))).scalars())
+        assert len(incidents) == 1  # grouped, not duplicated
+        assert incidents[0].fault_injection_id == second["id"]
+    fault = (await client.get(f"/api/v1/simulation/faults/{second['id']}", headers=await login())).json()
+    assert fault["incident_id"] == incidents[0].id
