@@ -1,0 +1,113 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* UrbanBank design tokens. Values are RGB channels so Tailwind can apply alpha. */
+@layer base {
+  :root {
+    /* Paper — warm off-white */
+    --canvas: 247 246 243;
+    --surface: 255 255 255;
+    --surface-2: 242 240 235;
+    --surface-3: 233 230 223;
+    --line: 228 225 217;
+    --line-strong: 208 204 194;
+    --ink: 24 26 29;
+    --ink-2: 86 90 97;
+    --ink-3: 135 139 146;
+    --accent: 30 58 95;
+    --accent-fg: 255 255 255;
+    --accent-soft: 228 235 243;
+    --ok: 36 122 87;
+    --warn: 178 117 22;
+    --crit: 190 52 40;
+    --sev-critical: 190 52 40;
+    --sev-high: 205 100 30;
+    --sev-medium: 176 137 20;
+    --sev-low: 72 116 150;
+    --sev-info: 120 125 133;
+    color-scheme: light;
+  }
+
+  .dark {
+    /* Graphite */
+    --canvas: 16 17 19;
+    --surface: 22 23 26;
+    --surface-2: 29 31 35;
+    --surface-3: 38 40 45;
+    --line: 41 43 48;
+    --line-strong: 58 61 68;
+    --ink: 234 235 237;
+    --ink-2: 165 169 176;
+    --ink-3: 112 116 124;
+    --accent: 138 172 214;
+    --accent-fg: 12 20 32;
+    --accent-soft: 30 39 52;
+    --ok: 88 186 140;
+    --warn: 224 172 72;
+    --crit: 236 104 92;
+    --sev-critical: 236 104 92;
+    --sev-high: 236 146 84;
+    --sev-medium: 214 182 82;
+    --sev-low: 120 162 200;
+    --sev-info: 140 145 153;
+    color-scheme: dark;
+  }
+
+  html {
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-canvas text-ink font-sans text-base;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.18);
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .label {
+    @apply text-2xs font-medium uppercase tracking-[0.08em] text-ink-3;
+  }
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
+  }
+  .hairline {
+    @apply border-line;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: rgb(var(--line-strong));
+    border-radius: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
