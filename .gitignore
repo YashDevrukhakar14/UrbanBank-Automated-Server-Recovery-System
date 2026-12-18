@@ -12,11 +12,13 @@ htmlcov/
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
 *.sqlite3
 
 # Node / Frontend
 node_modules/
 dist/
+build/
 coverage/
 playwright-report/
 test-results/
@@ -29,13 +31,17 @@ blob-report/
 *.pem
 *.key
 k8s/**/secret.local.yaml
+k8s/**/secrets.env
 
-# Local artifacts
+# Local artifacts & dumps
 *.zip
+*.tar.gz
 backups/*
 !backups/.gitkeep
 reports/*
 !reports/.gitkeep
+logs/
+*.log
 
 # Editor / OS
 .vscode/
@@ -44,5 +50,12 @@ reports/*
 Thumbs.db
 *.swp
 
-# Logs
-*.log
+# Local workspace / tool metadata
+.agent/
+.gemini/
+.cursor/
+AGENTS.md
+CLAUDE.md
+rules/
+brain/
+artifacts/
