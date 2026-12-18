@@ -1,0 +1,33 @@
+# Applies Alembic migrations and the idempotent seed. Jobs are immutable, so the
+# finished Job removes itself (ttlSecondsAfterFinished) and the next apply recreates it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: urbanbank-migrate
+  labels: { app.kubernetes.io/name: migrate }
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: migrate }
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: urbanbank/backend
+          command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+          envFrom:
+            - configMapRef: { name: urbanbank-config }
+            - secretRef: { name: urbanbank-secrets }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

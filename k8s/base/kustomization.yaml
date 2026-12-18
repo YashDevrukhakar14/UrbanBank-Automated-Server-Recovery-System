@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: urbanbank
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: urbanbank
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - migrate-job.yaml
+  - api.yaml
+  - worker.yaml
+  - frontend.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+images:
+  - name: urbanbank/backend
+    newTag: local
+  - name: urbanbank/frontend
+    newTag: local

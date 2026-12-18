@@ -1,0 +1,20 @@
+# Development overrides:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# Publishes Postgres and the API on localhost for local tools, readable logs, faster simulations.
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+  migrate:
+    environment:
+      APP_ENV: development
+  api:
+    environment:
+      APP_ENV: development
+      LOG_JSON: "false"
+      CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+    ports: ["127.0.0.1:8000:8000"]
+  worker:
+    environment:
+      APP_ENV: development
+      LOG_JSON: "false"
+      SIM_TIME_SCALE: "0.5"

@@ -1,91 +1,209 @@
+# UrbanBank — primary deployment. Usage:
+#   docker compose up -d --build          core stack (console on http://localhost:8080)
+#   docker compose --profile ci up -d     + Jenkins on http://localhost:8081
+# Secrets come from .env (see .env.example); compose refuses to start without them.
+
+name: urbanbank
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-production}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-urbanbank}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-urbanbank}
+  SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-5}
+  SIM_TIME_SCALE: ${SIM_TIME_SCALE:-1.0}
+  RAW_RETENTION_DAYS: ${RAW_RETENTION_DAYS:-3}
+  HOURLY_RETENTION_DAYS: ${HOURLY_RETENTION_DAYS:-90}
+
+x-backend: &backend
+  image: ${IMAGE_REGISTRY:-urbanbank}/backend:${IMAGE_TAG:-local}
+  build:
+    context: ./backend
+  environment: *backend-env
+  networks: [core]
+  logging: *logging
+
 services:
-  db:
-    image: postgres:16-alpine
+  postgres:
+    image: postgres:16.4-alpine3.20
     environment:
-      POSTGRES_DB: urbanbank
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: <CHANGE_ME>
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${POSTGRES_DB:-urbanbank}
+      POSTGRES_USER: ${POSTGRES_USER:-urbanbank}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     volumes:
-      - urbanbank_pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d urbanbank"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  backend:
-    build:
-      context: ./Backend
-    env_file:
-      - ./Backend/.env
-    environment:
-      # Use "db" instead of "localhost" to resolve via Docker's internal DNS
-      DATABASE_URL: postgresql+asyncpg://postgres:<DB_PASSWORD>@db:5432/urbanbank
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
-      LOG_LEVEL: INFO
-    ports:
-      - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy # Wait for DB healthcheck to pass
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
+    stop_grace_period: 30s
+    networks: [core]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
 
-  postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:latest
+  migrate:
+    <<: *backend
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
     environment:
-      DATA_SOURCE_URI: db:5432/urbanbank?sslmode=disable
-      DATA_SOURCE_USER: postgres
-      DATA_SOURCE_PASS: postgres
-    ports:
-      - "9187:9187"
+      <<: *backend-env
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?set DEMO_USER_PASSWORD in .env}
+      SEED_HISTORY_DAYS: ${SEED_HISTORY_DAYS:-14}
     depends_on:
-      db:
-        condition: service_healthy
+      postgres: { condition: service_healthy }
+    restart: "no"
+    healthcheck: { disable: true }
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     restart: unless-stopped
+    stop_grace_period: 25s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 384M }
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+    stop_grace_period: 45s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
 
   frontend:
+    image: ${IMAGE_REGISTRY:-urbanbank}/frontend:${IMAGE_TAG:-local}
     build:
-      context: ./Frontend
+      context: ./frontend
+    environment:
+      API_UPSTREAM: api:8000
     ports:
-      - "8080:80"
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
     depends_on:
-      - backend
+      api: { condition: service_healthy }
     restart: unless-stopped
+    networks: [core]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    environment:
+      DATA_SOURCE_URI: postgres:5432/${POSTGRES_DB:-urbanbank}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_USER:-urbanbank}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [core]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 64M }
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v2.54.1
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
     ports:
-      - "9090:9090"
-    depends_on:
-      - backend
-      - postgres-exporter
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on: [api, worker, postgres-exporter]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
+    networks: [core]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.2.2
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: <CHANGE_ME>
-      GF_UNIFIED_ALERTING_ENABLED: "true"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/urbanbank-dashboard.json
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/urbanbank-fleet.json
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     ports:
-      - "3001:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
     depends_on:
-      - prometheus
+      prometheus: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
+    networks: [core]
+    logging: *logging
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+  # ---- CI (opt-in): docker compose --profile ci up -d jenkins -----------------
+  jenkins:
+    profiles: ["ci"]
+    image: ${IMAGE_REGISTRY:-urbanbank}/jenkins:${IMAGE_TAG:-local}
+    build:
+      context: ./jenkins
+    ports:
+      - "127.0.0.1:${JENKINS_PORT:-8081}:8080"
+    environment:
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      CASC_JENKINS_CONFIG: /usr/share/jenkins/ref/casc.yaml
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?set JENKINS_ADMIN_PASSWORD in .env}
+      URBANBANK_REPO_URL: ${URBANBANK_REPO_URL:-}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # Lets Jenkins drive the host Docker engine (image builds, compose smoke tests).
+      # This makes Jenkins root-equivalent on the host; see docs/CI_CD_GUIDE.md.
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    networks: [core]
+    logging: *logging
+
+networks:
+  core:
+    name: urbanbank_core
 
 volumes:
-  urbanbank_pgdata:
+  pgdata:
   prometheus_data:
   grafana_data:
+  jenkins_home:

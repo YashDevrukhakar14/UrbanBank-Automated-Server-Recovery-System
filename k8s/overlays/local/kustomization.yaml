@@ -1,0 +1,38 @@
+# Local single-node cluster (minikube, kind, Docker Desktop). Not highly available.
+#   cp k8s/overlays/local/secrets.env.example k8s/overlays/local/secrets.env   # then edit
+#   kubectl apply -k k8s/overlays/local
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+secretGenerator:
+  - name: urbanbank-secrets
+    namespace: urbanbank
+    envs:
+      - secrets.env
+    options:
+      disableNameSuffixHash: true
+patches:
+  # One replica each is enough on a laptop; keep the PDBs satisfiable.
+  - target: { kind: Deployment, name: api }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  - target: { kind: HorizontalPodAutoscaler, name: api }
+    patch: |-
+      - { op: replace, path: /spec/minReplicas, value: 1 }
+      - { op: replace, path: /spec/maxReplicas, value: 3 }
+  - target: { kind: Deployment, name: frontend }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+  - target: { kind: PodDisruptionBudget }
+    patch: |-
+      - { op: remove, path: /spec/minAvailable }
+      - { op: add, path: /spec/maxUnavailable, value: 1 }
+  - target: { kind: Deployment, name: worker }
+    patch: |-
+      - { op: replace, path: /spec/replicas, value: 1 }
+images:
+  - name: urbanbank/backend
+    newTag: local
+  - name: urbanbank/frontend
+    newTag: local
