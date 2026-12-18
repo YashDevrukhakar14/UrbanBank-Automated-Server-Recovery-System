@@ -92,7 +92,7 @@ branches ─< servers ─< metric_samples          (raw, short retention)
 settings (key/value JSON)
 ```
 
-Full column-level design: `docs/DATABASE_DESIGN.md`.
+Schema migrations live in `backend/alembic/versions/` and ORM models in `backend/app/models/`.
 
 ## 5. Incident lifecycle
 
