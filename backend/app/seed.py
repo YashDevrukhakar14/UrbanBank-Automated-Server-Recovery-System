@@ -366,8 +366,11 @@ async def run_seed() -> None:
             logger.info("Inventory present; reference data checked")
         await session.commit()
     if generated_password:
-        # Printed once, to the console of whoever ran the seed. Set DEMO_USER_PASSWORD to avoid this.
-        print(f"\n  Demo users created with generated password: {generated_password}\n")  # noqa: T201
+        # Never print generated passwords to logs or stdout.
+        logger.warning(
+            "Demo users were created with a random password because DEMO_USER_PASSWORD was unset. "
+            "Set DEMO_USER_PASSWORD before seeding to sign in with a known local password."
+        )
 
 
 async def _main() -> None:
