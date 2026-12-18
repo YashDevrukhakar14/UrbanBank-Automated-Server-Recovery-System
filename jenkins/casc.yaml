@@ -1,0 +1,44 @@
+# Jenkins Configuration as Code. Secrets come from the container environment
+# (JENKINS_ADMIN_PASSWORD from .env); nothing secret is stored here.
+jenkins:
+  systemMessage: "UrbanBank CI/CD — configured as code (jenkins/casc.yaml)"
+  numExecutors: 2
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  crumbIssuer:
+    standard:
+      excludeClientIPFromCrumb: false
+
+unclassified:
+  timestamper:
+    allPipelines: true
+
+jobs:
+  - script: >
+      pipelineJob('urbanbank') {
+        description('UrbanBank build, test, scan, package and deploy pipeline (Jenkinsfile in repo root).')
+        parameters {
+          choiceParam('DEPLOY_TARGET', ['none', 'kubernetes'], 'Where to deploy after a green build')
+          booleanParam('RUN_E2E', false, 'Run Playwright journeys against the ephemeral stack')
+        }
+        properties { disableConcurrentBuilds() }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url(System.getenv('URBANBANK_REPO_URL') ?: 'https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System.git') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+      }

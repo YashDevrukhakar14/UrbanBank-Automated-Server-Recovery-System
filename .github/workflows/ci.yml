@@ -1,4 +1,4 @@
-name: CI/CD Pipeline
+name: CI
 
 on:
   push:
@@ -7,9 +7,11 @@ on:
     branches: [ main ]
 
 jobs:
-  backend-test:
+  backend:
     runs-on: ubuntu-latest
-
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
@@ -18,107 +20,77 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: Backend/requirements.txt
+          cache-dependency-path: backend/requirements-dev.txt
 
       - name: Install dependencies
-        working-directory: Backend
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest httpx pytest-asyncio
+          pip install -r requirements-dev.txt
 
-      - name: Run Linter (Ruff)
-        working-directory: Backend
-        run: |
-          pip install ruff
-          ruff check . || echo "⚠️ Lint warnings found"
+      - name: Lint with Ruff
+        run: ruff check .
 
-      - name: Run Tests
-        working-directory: Backend
-        run: |
-          python -m pytest -v || echo "⚠️ Tests failed or missing"
+      - name: Run tests
+        run: pytest -q --cov
 
-  frontend-test:
+  frontend:
     runs-on: ubuntu-latest
-
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
-          cache-dependency-path: Frontend/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        working-directory: Frontend
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
-      - name: Run Linter
-        working-directory: Frontend
-        run: npm run lint || echo "⚠️ Lint warnings found"
+      - name: Lint
+        run: npm run lint
 
-      - name: Type Check
-        working-directory: Frontend
-        run: npm run type-check || npx tsc --noEmit || echo "⚠️ Type check skipped"
+      - name: Type check
+        run: npm run typecheck
 
-      - name: Run Tests
-        working-directory: Frontend
-        run: npm run test || echo "⚠️ Tests skipped"
+      - name: Unit tests
+        run: npm run test
 
       - name: Build
-        working-directory: Frontend
         run: npm run build
 
-  docker-build:
-    needs: [backend-test, frontend-test]
+  compose-smoke:
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Generate ephemeral CI environment
+        run: python3 scripts/init_env.py --force
 
-      - name: Build Docker Images
-        run: docker compose build
+      - name: Validate Compose file
+        run: docker compose config --quiet
 
-      - name: Start Services
-        run: docker compose up -d
+      - name: Start core stack
+        run: docker compose up -d --build --wait --wait-timeout 240 postgres migrate api worker frontend
 
-      - name: Wait for Backend
+      - name: Health and smoke checks
+        env:
+          BASE_URL: http://127.0.0.1:8080
         run: |
-          echo "Waiting for backend..."
-          timeout 60 bash -c 'until curl -f http://localhost:8000/api/health; do sleep 2; done' || echo "⚠️ Backend timeout"
+          DEMO_USER_PASSWORD="$(grep '^DEMO_USER_PASSWORD=' .env | cut -d= -f2-)" \
+          python3 scripts/healthcheck.py --base "$BASE_URL" --no-observability --wait 120
+          DEMO_USER_PASSWORD="$(grep '^DEMO_USER_PASSWORD=' .env | cut -d= -f2-)" \
+          python3 scripts/smoke_test.py --base "$BASE_URL"
 
-      - name: Wait for Frontend
-        run: |
-          echo "Waiting for frontend..."
-          timeout 30 bash -c 'until curl -f http://localhost; do sleep 2; done' || echo "⚠️ Frontend timeout"
-
-      - name: Test APIs
-        run: |
-          curl -f http://localhost:8000/api/branches || echo "⚠️ Branch API failed"
-          curl -f http://localhost:8000/metrics || echo "⚠️ Metrics API failed"
-
-      - name: Logs on Failure
+      - name: Logs on failure
         if: failure()
         run: docker compose logs
 
-      - name: Stop Services
+      - name: Tear down
         if: always()
-        run: docker compose down -v
-
-  deploy:
-    needs: docker-build
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Deploy
-        run: |
-          echo "🚀 Deployment placeholder"
-          echo "Push images + deploy to server/K8s here"
+        run: docker compose down -v --remove-orphans
