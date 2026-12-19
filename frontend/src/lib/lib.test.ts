@@ -1,7 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 import { ApiError, api, buildQuery } from "./api";
 import { duration, percent, relativeTime } from "./format";
+import { useDebouncedValue } from "./useDebouncedValue";
 import { mockApi } from "@/test/utils";
+
+describe("debounced value", () => {
+  it("updates only after the configured delay", () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(({ value }) => useDebouncedValue(value, 300), {
+      initialProps: { value: "cpu" },
+    });
+
+    rerender({ value: "cpu-failure" });
+    expect(result.current).toBe("cpu");
+
+    act(() => vi.advanceTimersByTime(299));
+    expect(result.current).toBe("cpu");
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toBe("cpu-failure");
+    vi.useRealTimers();
+  });
+});
 
 describe("format", () => {
   it("never renders missing availability as 100%", () => {

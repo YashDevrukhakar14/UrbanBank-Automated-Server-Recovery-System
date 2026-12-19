@@ -1,7 +1,8 @@
-import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useEffect, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
 import { ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/format";
+import { useDebouncedValue } from "@/lib/useDebouncedValue";
 
 const control =
   "h-8 w-full rounded border border-line-strong bg-surface px-2.5 text-sm text-ink placeholder:text-ink-3 " +
@@ -38,6 +39,34 @@ export function SearchInput({ className, ...rest }: InputHTMLAttributes<HTMLInpu
       <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink-3" aria-hidden />
       <Input type="search" className="pl-8" {...rest} />
     </div>
+  );
+}
+
+export function DebouncedSearchInput({
+  value,
+  onDebouncedChange,
+  delay = 300,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "defaultValue" | "onChange"> & {
+  value: string;
+  onDebouncedChange: (value: string) => void;
+  delay?: number;
+}) {
+  const [draft, setDraft] = useState(value);
+  const debounced = useDebouncedValue(draft, delay);
+
+  useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    if (debounced !== value) onDebouncedChange(debounced);
+  }, [debounced, onDebouncedChange, value]);
+
+  return (
+    <SearchInput
+      {...rest}
+      type="search"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+    />
   );
 }
 

@@ -3,7 +3,7 @@ import { useBranches } from "@/lib/queries";
 import { useUrlState } from "@/lib/useUrlState";
 import { humanize, percent } from "@/lib/format";
 import { ServerStatusLabel } from "@/components/ui/badges";
-import { SearchInput, Segmented, Select } from "@/components/ui/form";
+import { DebouncedSearchInput, Segmented, Select } from "@/components/ui/form";
 import { EmptyState, ErrorState, Mono, PageHeader, SkeletonRows, StatusBar } from "@/components/ui/layout";
 import { Table, Td, Th, THead, Tr } from "@/components/ui/table";
 
@@ -22,8 +22,8 @@ export default function BranchesPage() {
         description="Operational status of every branch, derived from the worst status among its servers."
       />
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput placeholder="Code, name or city" className="w-full sm:w-64" defaultValue={f.q}
-          onChange={(e) => set({ q: e.target.value })} aria-label="Search branches" />
+        <DebouncedSearchInput placeholder="Code, name or city" className="w-full sm:w-64" value={f.q}
+          onDebouncedChange={(q) => set({ q })} aria-label="Search branches" />
         <Segmented ariaLabel="Status filter" value={f.status} onChange={(v) => set({ status: v })}
           options={[{ value: "", label: "All" }, { value: "unavailable", label: "Unavailable" },
             { value: "degraded", label: "Degraded" }, { value: "healthy", label: "Healthy" }]} />

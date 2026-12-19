@@ -3,7 +3,7 @@ import { useBranches, useServers } from "@/lib/queries";
 import { useUrlState } from "@/lib/useUrlState";
 import { duration, relativeTime } from "@/lib/format";
 import { ServerStatusLabel, SimulatedTag } from "@/components/ui/badges";
-import { SearchInput, Segmented, Select } from "@/components/ui/form";
+import { DebouncedSearchInput, Segmented, Select } from "@/components/ui/form";
 import { EmptyState, ErrorState, Meter, Mono, PageHeader, SkeletonRows } from "@/components/ui/layout";
 import { Pagination, Table, Td, Th, THead, Tr } from "@/components/ui/table";
 
@@ -33,11 +33,11 @@ export default function InfrastructurePage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput
+        <DebouncedSearchInput
           placeholder="Hostname, IP or branch"
           className="w-full sm:w-64"
-          defaultValue={f.q}
-          onChange={(e) => set({ q: e.target.value })}
+          value={f.q}
+          onDebouncedChange={(q) => set({ q })}
           aria-label="Search servers"
         />
         <Segmented

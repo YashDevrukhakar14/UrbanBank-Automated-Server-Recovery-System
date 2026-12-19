@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -63,8 +64,8 @@ export function ResourceChart({
   marker?: string;
 }) {
   // Numeric time axis so a marker can sit at an exact instant.
-  const data = points.map((p) => ({ ...p, ts: new Date(p.t).getTime() }));
-  const markerTs = marker ? new Date(marker).getTime() : undefined;
+  const data = useMemo(() => points.map((p) => ({ ...p, ts: new Date(p.t).getTime() })), [points]);
+  const markerTs = useMemo(() => marker ? new Date(marker).getTime() : undefined, [marker]);
   const inRange = markerTs !== undefined && data.length > 0 && markerTs >= data[0].ts && markerTs <= data[data.length - 1].ts;
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -86,7 +87,7 @@ export function ResourceChart({
 }
 
 export function LatencyChart({ points, hourly, height = 140 }: { points: MetricPoint[]; hourly: boolean; height?: number }) {
-  const data = points.map((p) => ({ ...p, ts: new Date(p.t).getTime() }));
+  const data = useMemo(() => points.map((p) => ({ ...p, ts: new Date(p.t).getTime() })), [points]);
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
@@ -110,7 +111,10 @@ export function StackedBars({
   keys: { key: string; label: string; color: string }[];
   height?: number;
 }) {
-  const rows = data.map((d) => ({ ...d, label: new Date(String(d.day)).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) }));
+  const rows = useMemo(
+    () => data.map((d) => ({ ...d, label: new Date(String(d.day)).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }) })),
+    [data],
+  );
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: -24 }}>
@@ -127,10 +131,13 @@ export function StackedBars({
 }
 
 export function AvailabilityLine({ data, height = 180 }: { data: { day: string; availability: number | null }[]; height?: number }) {
-  const rows = data.map((d) => ({
-    label: new Date(d.day).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
-    value: d.availability === null ? null : d.availability * 100,
-  }));
+  const rows = useMemo(
+    () => data.map((d) => ({
+      label: new Date(d.day).toLocaleDateString("en-GB", { day: "2-digit", month: "short" }),
+      value: d.availability === null ? null : d.availability * 100,
+    })),
+    [data],
+  );
   const values = rows.map((r) => r.value).filter((v): v is number => v !== null);
   const min = values.length ? Math.max(0, Math.floor(Math.min(...values) * 10) / 10 - 0.1) : 99;
   return (

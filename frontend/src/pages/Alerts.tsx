@@ -9,7 +9,7 @@ import { CATEGORY_LABEL, duration, relativeTime } from "@/lib/format";
 import type { AlertRule, Severity } from "@/lib/types";
 import { SeverityBadge } from "@/components/ui/badges";
 import { Button } from "@/components/ui/button";
-import { Field, Input, SearchInput, Segmented, Select, Switch } from "@/components/ui/form";
+import { DebouncedSearchInput, Field, Input, Segmented, Select, Switch } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/overlay";
 import { EmptyState, ErrorState, Mono, PageHeader, SkeletonRows } from "@/components/ui/layout";
 import { Pagination, Table, Td, Th, THead, Tr } from "@/components/ui/table";
@@ -50,8 +50,8 @@ function AlertList({ f, set }: { f: typeof DEFAULTS; set: (p: Partial<typeof DEF
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput placeholder="Message or hostname" className="w-full sm:w-64" defaultValue={f.q}
-          onChange={(e) => set({ q: e.target.value })} aria-label="Search alerts" />
+        <DebouncedSearchInput placeholder="Message or hostname" className="w-full sm:w-64" value={f.q}
+          onDebouncedChange={(q) => set({ q })} aria-label="Search alerts" />
         <Select value={f.severity} onChange={(e) => set({ severity: e.target.value })} className="w-40" aria-label="Severity">
           <option value="">Any severity</option>
           {["critical", "high", "medium", "low", "info"].map((s) => <option key={s} value={s}>{s}</option>)}

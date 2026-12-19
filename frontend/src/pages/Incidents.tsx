@@ -3,7 +3,7 @@ import { useBranches, useIncidents } from "@/lib/queries";
 import { useUrlState } from "@/lib/useUrlState";
 import { CATEGORY_LABEL, duration, relativeTime } from "@/lib/format";
 import { IncidentStatusBadge, SeverityBadge, SeverityRail, Tag } from "@/components/ui/badges";
-import { SearchInput, Segmented, Select } from "@/components/ui/form";
+import { DebouncedSearchInput, Segmented, Select } from "@/components/ui/form";
 import { EmptyState, ErrorState, Mono, PageHeader, SkeletonRows } from "@/components/ui/layout";
 import { Pagination, Table, Td, Th, THead, Tr } from "@/components/ui/table";
 import type { IncidentStatus } from "@/lib/types";
@@ -37,8 +37,8 @@ export default function IncidentsPage() {
         description="Incidents are opened automatically when alerts at or above the configured severity fire. Related alerts on the same server are grouped."
       />
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput placeholder="INC-00012, hostname, title" className="w-full sm:w-64" defaultValue={f.q}
-          onChange={(e) => set({ q: e.target.value })} aria-label="Search incidents" />
+        <DebouncedSearchInput placeholder="INC-00012, hostname, title" className="w-full sm:w-64" value={f.q}
+          onDebouncedChange={(q) => set({ q })} aria-label="Search incidents" />
         <Segmented ariaLabel="Scope" value={isStatus ? "status" : f.scope}
           onChange={(v) => set({ scope: v === "status" ? "detected" : v })}
           options={[{ value: "open", label: "Open" }, { value: "all", label: "All" }, { value: "status", label: "By status" }]} />

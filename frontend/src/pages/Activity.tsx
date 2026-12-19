@@ -4,7 +4,7 @@ import { Bot, ChevronRight, User } from "lucide-react";
 import { useAudit } from "@/lib/queries";
 import { useUrlState } from "@/lib/useUrlState";
 import { cn, dateTime, relativeTime } from "@/lib/format";
-import { SearchInput, Segmented, Select } from "@/components/ui/form";
+import { DebouncedSearchInput, Segmented, Select } from "@/components/ui/form";
 import { EmptyState, ErrorState, Mono, PageHeader, SkeletonRows } from "@/components/ui/layout";
 import { Pagination, Table, Td, Th, THead, Tr } from "@/components/ui/table";
 
@@ -31,7 +31,7 @@ export default function ActivityPage() {
         description="Append-only record of operator actions and automated decisions, with actor, source IP and request ID for correlation with logs."
       />
       <div className="flex flex-wrap items-center gap-2">
-        <SearchInput placeholder="Summary or actor" className="w-full sm:w-64" defaultValue={f.q} onChange={(e) => set({ q: e.target.value })} aria-label="Search audit trail" />
+        <DebouncedSearchInput placeholder="Summary or actor" className="w-full sm:w-64" value={f.q} onDebouncedChange={(q) => set({ q })} aria-label="Search audit trail" />
         <Segmented ariaLabel="Actor" value={f.actor} onChange={(v) => set({ actor: v })}
           options={[{ value: "", label: "Everyone" }, { value: "users", label: "Operators" }, { value: "system", label: "Automation" }]} />
         <Select value={f.entity} onChange={(e) => set({ entity: e.target.value })} className="w-48" aria-label="Entity type">
