@@ -1,5 +1,23 @@
 # UrbanBank — Automated Server Recovery System
 
+[![CI](https://img.shields.io/github/actions/workflow/status/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](backend/pyproject.toml)
+[![React](https://img.shields.io/badge/React-18-149ECA?style=flat-square&logo=react&logoColor=white)](frontend/package.json)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
+
+> A containerized infrastructure reliability and automated incident-response console. It combines simulated fleet telemetry, alerting, incident workflows, recovery automation, and operational observability in one deployable engineering system.
+
+**Repository:** [YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System](https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System)
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — runtime topology and backend module boundaries
+- [Technical decisions](docs/TECHNICAL_DECISIONS.md) — implementation trade-offs and rationale
+- [Environment template](.env.example) — local configuration reference
+
+---
+
 UrbanBank is a banking infrastructure reliability and automated incident-response platform built as a B.Tech mini project. It monitors branch servers, detects failures with configurable alert rules, tracks incidents through a full lifecycle, executes recovery runbooks, and verifies health probes before marking an incident resolved.
 
 > **Note:** Branch servers are simulated agents driven by a deterministic telemetry generator. The platform's own services (API, worker, PostgreSQL, Prometheus, Grafana) are real containers monitored via Prometheus.
@@ -14,6 +32,20 @@ UrbanBank is a banking infrastructure reliability and automated incident-respons
 - **Observability & CI/CD** — Prometheus metrics (`/metrics` on API and worker), pre-provisioned Grafana dashboards, GitHub Actions CI, Jenkins pipeline (`Jenkinsfile` + JCasC config), and a local Kubernetes Kustomize overlay (`k8s/`).
 - **Web console** — React 18 + TypeScript + Vite dashboard served by unprivileged nginx, proxying `/api` to FastAPI.
 
+## Implementation Scope
+
+| Area | Status |
+|---|---|
+| Branch/server monitoring | Implemented with deterministic simulated agents |
+| API, incident and recovery services | Implemented |
+| PostgreSQL and Alembic migrations | Implemented |
+| Prometheus and Grafana | Implemented for the local/container stack |
+| Docker Compose and Kubernetes manifests | Implemented; Kubernetes is a local/single-node demonstration |
+| Jenkins and GitHub Actions | Implemented as CI/CD automation |
+| Real branch-agent integration | Not implemented |
+| Shell-command recovery | Not implemented by design |
+| Production banking certification | Not claimed |
+
 ## Architecture
 
 ```text
@@ -25,6 +57,30 @@ Prometheus ──scrapes──► api:8000/metrics, worker:9100/metrics, postgre
 Grafana (127.0.0.1:3001) ──queries──► Prometheus (127.0.0.1:9090)
 Jenkins (127.0.0.1:8081, optional "ci" profile) ──builds/tests/scans/deploys──
 ```
+
+```mermaid
+flowchart LR
+    Browser -->|HTTP| Nginx["Frontend / nginx"]
+    Nginx -->|/api| API["FastAPI"]
+    API -->|SQL| Postgres[(PostgreSQL)]
+    Worker["Monitoring worker"] -->|Advisory lock| Postgres
+    Worker -->|Metrics and incidents| Postgres
+    Prometheus -->|Scrape| API
+    Prometheus -->|Scrape| Worker
+    Grafana -->|Query| Prometheus
+```
+
+### Operational loop
+
+| Stage | Implemented behavior |
+|---|---|
+| Observe | The worker collects deterministic simulated telemetry and exposes API/worker/PostgreSQL metrics. |
+| Detect | Configurable rules evaluate samples and deduplicate firing alerts. |
+| Investigate | Incidents retain timeline events, notes, assignments, related alerts and lifecycle state. |
+| Respond | Authorized operators can select a runbook and queue a recovery execution. |
+| Recover | The worker claims queued work safely and executes a pluggable, allowlisted adapter. |
+| Verify | A fresh health probe and rule evaluation determine whether recovery succeeded. |
+| Learn | Availability, MTTD, MTTR and recovery outcomes are exposed in analytics. |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md) for module boundaries, data model, and architecture decisions.
 
