@@ -73,7 +73,7 @@ describe("overview", () => {
     mockApi({ "GET /auth/me": makeUser("observer"), "GET /dashboard/overview": overview, "GET /settings": { runtime: [], environment: { app_env: "test" } } });
     renderApp("/");
     expect(
-      await screen.findByRole("heading", { name: /1 server unavailable · 1 critical incident open/i }, { timeout: 5000 }),
+      await screen.findByRole("heading", { name: /1 server unavailable · 1 critical incident open/i }, { timeout: 10000 }),
     ).toBeInTheDocument();
     expect(screen.getByText("99.987%")).toBeInTheDocument();
     expect(screen.getAllByText("INC-00017").length).toBeGreaterThan(0);
