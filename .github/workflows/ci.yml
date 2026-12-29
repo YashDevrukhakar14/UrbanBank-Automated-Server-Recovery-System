@@ -80,8 +80,9 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool \
             prom/prometheus:v2.54.1 \
-            promtool check rules /etc/prometheus/rules/urbanbank-alerts.yml
+            check rules /etc/prometheus/rules/urbanbank-alerts.yml
 
       - name: Start application and observability stack
         run: docker compose up -d --build --wait --wait-timeout 240 postgres migrate api worker frontend postgres-exporter prometheus grafana

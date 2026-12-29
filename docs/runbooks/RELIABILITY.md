@@ -83,8 +83,9 @@ explicitly authorized demonstration deployment.
 ```bash
 docker run --rm \
   -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+  --entrypoint promtool \
   prom/prometheus:v2.54.1 \
-  promtool check rules /etc/prometheus/rules/urbanbank-alerts.yml
+  check rules /etc/prometheus/rules/urbanbank-alerts.yml
 ```
 
 The API error-budget alert uses the API request metric labels exposed by the
