@@ -183,7 +183,7 @@ async def seed_inventory(session: AsyncSession) -> list[Server]:
             hostname = f"{code.lower()}-{role_key}-{counters[role_key]:02d}"
             server = Server(
                 branch_id=branch.id, hostname=hostname, role=role, ip_address=f"10.{20 + b_index}.{s_index}.10",
-                os=os_name, agent_type="simulated", services=services, seed=zlib.crc32(hostname.encode()),
+                os=os_name, agent_type="simulated", services=services, seed=_server_seed(hostname),
                 status="healthy", booted_at=now - timedelta(days=rng.randint(3, 60), hours=rng.randint(0, 23)),
                 created_at=now - timedelta(days=120),
             )
@@ -191,6 +191,11 @@ async def seed_inventory(session: AsyncSession) -> list[Server]:
             servers.append(server)
     await session.flush()
     return servers
+
+
+def _server_seed(hostname: str) -> int:
+    """Keep deterministic CRC32 seeds within PostgreSQL's signed INTEGER range."""
+    return zlib.crc32(hostname.encode()) & 0x7FFFFFFF
 
 
 async def seed_history(session: AsyncSession, servers: list[Server], days: int) -> int:
