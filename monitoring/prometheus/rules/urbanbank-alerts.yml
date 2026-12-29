@@ -1,0 +1,82 @@
+groups:
+  - name: urbanbank-platform
+    rules:
+      - alert: UrbanBankApiUnavailable
+        expr: up{job="urbanbank-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: UrbanBank API metrics target is unavailable
+          description: Prometheus has failed to scrape the API for at least one minute.
+          runbook_url: https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/blob/main/docs/runbooks/RELIABILITY.md
+
+      - alert: UrbanBankWorkerUnavailable
+        expr: up{job="urbanbank-worker"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: worker
+        annotations:
+          summary: UrbanBank monitoring and recovery worker is unavailable
+          description: Prometheus has failed to scrape the worker for at least one minute.
+          runbook_url: https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/blob/main/docs/runbooks/RELIABILITY.md
+
+      - alert: UrbanBankApiErrorBudgetBurn
+        expr: |
+          (
+            sum(rate(http_requests_total{job="urbanbank-api", status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{job="urbanbank-api"}[5m])), 1e-9)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: UrbanBank API is consuming its availability error budget rapidly
+          description: More than 5% of observed requests returned 5xx for five minutes (10x burn against the 99.5% objective).
+          runbook_url: https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/blob/main/docs/runbooks/RELIABILITY.md
+
+      - alert: UrbanBankMonitoringCycleSlow
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(urbanbank_monitoring_cycle_seconds_bucket[10m]))
+          ) > 5
+        for: 10m
+        labels:
+          severity: warning
+          service: worker
+        annotations:
+          summary: UrbanBank monitoring cycles are slower than the configured interval
+          description: The worker's p95 cycle duration exceeded five seconds for ten minutes; compare against MONITOR_INTERVAL_SECONDS.
+          runbook_url: https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/blob/main/docs/runbooks/RELIABILITY.md
+
+      - alert: UrbanBankRecoveryEscalated
+        expr: increase(urbanbank_recovery_escalations_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          service: recovery
+        annotations:
+          summary: A recovery execution exhausted retries
+          description: At least one incident was escalated after its configured recovery attempts failed.
+          runbook_url: https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/blob/main/docs/runbooks/RELIABILITY.md
+
+      - alert: UrbanBankRecoveryFailureRatio
+        expr: |
+          (
+            sum(rate(urbanbank_recovery_executions_total{outcome!="succeeded"}[30m]))
+            /
+            clamp_min(sum(rate(urbanbank_recovery_executions_total[30m])), 1e-9)
+          ) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+          service: recovery
+        annotations:
+          summary: Recovery execution failure ratio is above 20%
+          description: Review the runbook result and its post-recovery verification before retrying.
+          runbook_url: https://github.com/YashDevrukhakar14/UrbanBank-Automated-Server-Recovery-System/blob/main/docs/runbooks/RELIABILITY.md

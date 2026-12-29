@@ -15,6 +15,7 @@
 - [Architecture](docs/ARCHITECTURE.md) — runtime topology and backend module boundaries
 - [Technical decisions](docs/TECHNICAL_DECISIONS.md) — implementation trade-offs and rationale
 - [SLO and error-budget baseline](docs/SLO_AND_ERROR_BUDGET.md) — measurable availability and recovery objectives
+- [Reliability runbook](docs/runbooks/RELIABILITY.md) — alert triage, recovery, backups, and measured fault experiments
 - [Environment template](.env.example) — local configuration reference
 
 ---
