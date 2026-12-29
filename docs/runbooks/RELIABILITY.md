@@ -69,9 +69,10 @@ explicitly authorized demonstration deployment.
 1. Start the stack and run `python3 scripts/healthcheck.py --wait 180`.
 2. Authenticate as the engineer role and inject one documented Failure Lab
    scenario against a simulated server.
-3. Record injection time, incident `detected_at`, recovery start/end, and
-   verified outcome from API data; calculate MTTD as detection minus onset and
-   MTTR as verified resolution minus detection.
+3. Use `scripts/smoke_test.py --report reports/reliability-smoke.json` to record
+   one controlled run. It records server-side MTTD (`detected_at - onset_at`),
+   server-side MTTR (`resolved_at - detected_at`), wall-clock detection and
+   recovery durations, attempt count, and verified outcome.
 4. Repeat each scenario at least five times, report every run and percentile,
    and identify clock/time-scale configuration.
 5. Never infer measured MTTD, MTTR, availability, or recovery success from the

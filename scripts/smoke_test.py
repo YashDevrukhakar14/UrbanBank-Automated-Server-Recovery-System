@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -50,6 +51,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default=os.environ.get("SMOKE_BASE_URL", "http://localhost:8080"))
     ap.add_argument("--timeout", type=float, default=120)
+    ap.add_argument("--report", type=Path, help="write the measured experiment as JSON")
     args = ap.parse_args()
     password = os.environ.get("DEMO_USER_PASSWORD")
     if not password:
@@ -87,6 +89,25 @@ def main() -> int:
     execution = final["executions"][0]
     if final["status"] != "resolved" or not execution["verification"].get("passed"):
         raise SystemExit(f"[FAIL] recovery not verified: status={final['status']} error={execution['error']}")
+    measurement = {
+        "scenario": "service_unavailable",
+        "server": server["hostname"],
+        "simulated_agent": True,
+        "recovery_verified": True,
+        "time_to_detect_seconds": incident["time_to_detect_seconds"],
+        "detection_wall_seconds": round(detected_after, 3),
+        "time_to_resolve_seconds": final["time_to_resolve_seconds"],
+        "recovery_wall_seconds": round(recovered_after, 3),
+        "recovery_attempts": len(final["executions"]),
+    }
+    if measurement["time_to_detect_seconds"] < 0 or measurement["time_to_resolve_seconds"] is None:
+        raise SystemExit(f"[FAIL] invalid incident timing measurements: {measurement}")
+    if measurement["time_to_resolve_seconds"] < 0:
+        raise SystemExit(f"[FAIL] negative MTTR measurement: {measurement}")
+    print("[measurement] " + json.dumps(measurement, sort_keys=True))
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(measurement, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"[ok] recovery '{execution['runbook_name']}' verified in {recovered_after:.1f}s "
           f"({execution['verification']['rules_evaluated']} rules passing)")
 

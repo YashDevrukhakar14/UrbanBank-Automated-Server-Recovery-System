@@ -83,17 +83,17 @@ jobs:
             prom/prometheus:v2.54.1 \
             promtool check rules /etc/prometheus/rules/urbanbank-alerts.yml
 
-      - name: Start core stack
-        run: docker compose up -d --build --wait --wait-timeout 240 postgres migrate api worker frontend
+      - name: Start application and observability stack
+        run: docker compose up -d --build --wait --wait-timeout 240 postgres migrate api worker frontend postgres-exporter prometheus grafana
 
       - name: Health and smoke checks
         env:
           BASE_URL: http://127.0.0.1:8080
         run: |
           DEMO_USER_PASSWORD="$(grep '^DEMO_USER_PASSWORD=' .env | cut -d= -f2-)" \
-          python3 scripts/healthcheck.py --base "$BASE_URL" --no-observability --wait 120
+          python3 scripts/healthcheck.py --base "$BASE_URL" --wait 120
           DEMO_USER_PASSWORD="$(grep '^DEMO_USER_PASSWORD=' .env | cut -d= -f2-)" \
-          python3 scripts/smoke_test.py --base "$BASE_URL"
+          python3 scripts/smoke_test.py --base "$BASE_URL" --report reports/reliability-smoke.json
 
       - name: Validate backup and restoration
         env:
@@ -104,8 +104,16 @@ jobs:
           scripts/backup.sh
           backup="$(ls -1t backups/urbanbank-*.dump | head -n 1)"
           scripts/restore.sh "$backup" --yes
-          python3 scripts/healthcheck.py --base "$BASE_URL" --no-observability --wait 120
+          python3 scripts/healthcheck.py --base "$BASE_URL" --wait 120
           python3 scripts/smoke_test.py --base "$BASE_URL"
+
+      - name: Archive measured reliability experiment
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: urbanbank-reliability-smoke
+          path: reports/reliability-smoke.json
+          if-no-files-found: ignore
 
       - name: Logs on failure
         if: failure()
