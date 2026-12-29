@@ -84,6 +84,17 @@ jobs:
             prom/prometheus:v2.54.1 \
             check rules /etc/prometheus/rules/urbanbank-alerts.yml
 
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.31.2
+
+      - name: Render Kubernetes local overlay
+        run: |
+          cp k8s/overlays/local/secrets.env.example k8s/overlays/local/secrets.env
+          kubectl kustomize k8s/overlays/local > "$RUNNER_TEMP/urbanbank-k8s.yaml"
+          test -s "$RUNNER_TEMP/urbanbank-k8s.yaml"
+
       - name: Start application and observability stack
         run: docker compose up -d --build --wait --wait-timeout 240 postgres migrate api worker frontend postgres-exporter prometheus grafana
 
