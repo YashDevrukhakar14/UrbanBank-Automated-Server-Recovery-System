@@ -1,0 +1,11 @@
+{
+  "detection_wall_seconds": 1.01,
+  "recovery_attempts": 1,
+  "recovery_verified": true,
+  "recovery_wall_seconds": 6.06,
+  "scenario": "service_unavailable",
+  "server": "amd-nav-atm-01",
+  "simulated_agent": true,
+  "time_to_detect_seconds": 0.062991,
+  "time_to_resolve_seconds": 6.973923
+}
