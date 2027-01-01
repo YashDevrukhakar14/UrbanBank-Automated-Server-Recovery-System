@@ -168,6 +168,18 @@ UrbanBank uses a **modular monolith** backend packaged into one container image 
 | `grafana` | Pre-provisioned read-only dashboards (38 total panels across 3 JSON boards) on `:3001` | Provisioned from code |
 | `jenkins` | Optional CI/CD profile (`docker compose --profile ci up -d jenkins`) on `:8081` | Opt-in profile |
 
+```mermaid
+flowchart LR
+    Operator["Operator Browser"] -->|"HTTP :8080"| Nginx["frontend (nginx + React 18 SPA)"]
+    Nginx -->|"/api/v1/*"| API["api (FastAPI, stateless)"]
+    API -->|"SQLAlchemy Async"| PG[("PostgreSQL 16.4")]
+    Worker["worker (python -m app.worker)"] -->|"Advisory Lock + SKIP LOCKED"| PG
+    Prom["Prometheus :9090"] -->|"/metrics"| API
+    Prom -->|":9100/metrics"| Worker
+    Prom -->|":9187"| Exp["postgres-exporter"]
+    Graf["Grafana :3001"] -->|"PromQL"| Prom
+```
+
 Further design rationale is documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TECHNICAL_DECISIONS.md](docs/TECHNICAL_DECISIONS.md).
 
 ---
@@ -205,6 +217,31 @@ Verified directly against [`backend/app/modules/monitoring/engine.py`](backend/a
 6. **Adapter execution:** `SimulationAdapter` (default) mutates simulated fault state only. `AllowlistedHttpAdapter` (disabled by default) forwards only allowlisted action names to an operator-configured HTTPS endpoint. Per-step `asyncio.wait_for` enforces timeouts.
 7. **Post-recovery verification probe:** After the final step, the worker runs a fresh health probe, persists it to `metric_samples` and `metric_hourly`, and evaluates **every enabled alert rule**.
 8. **Resolution or retry/escalation:** Only when `probe.available` is true and zero rules breach does the incident transition to `resolved` (`resolved_by_recovery = true`). Failures schedule a backoff retry (`2s × attempt × sim_time_scale`) until `max_attempts` is exhausted, then escalate.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Worker (Leader)
+    participant DB as PostgreSQL 16
+    participant A as Recovery Adapter
+    participant Op as Operator / API
+
+    W->>DB: Sample simulated fleet & evaluate 12 rules
+    W->>DB: Deduplicate alert & open Incident (detected)
+    Op->>DB: POST /api/v1/incidents/{id}/recovery (status=pending)
+    W->>DB: Claim job (FOR UPDATE SKIP LOCKED)
+    W->>A: Execute allowlisted runbook steps
+    A-->>W: Step outcomes
+    W->>A: Take fresh post-recovery health probe
+    W->>DB: Evaluate all enabled alert rules
+    alt Probe available & 0 rules breached
+        W->>DB: Mark incident resolved (resolved_by_recovery=true)
+    else Verification failed & attempts < max_attempts
+        W->>DB: Schedule backoff retry
+    else Retries exhausted
+        W->>DB: Set escalated=true, return to investigating
+    end
+```
 
 ### Recovery in Action — Execution, Verified Success & Safe Escalation
 
