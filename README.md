@@ -302,7 +302,7 @@ Injected `service_unavailable` (`critical`, `recoverable`) on `amd-nav-atm-01` �
   * `urbanbank-fleet.json` — 17 panels (fleet state, alerts, TTD p50/p95, recovery outcomes, worker leadership & cycle p95).
   * `urbanbank-api.json` — 13 panels (RPS, 5xx ratio, latency quantiles, RSS memory, CPU seconds/s).
   * `urbanbank-postgres.json` — 8 panels (`pg_up`, active connections, DB size, cache hit ratio, transactions/s, deadlocks).
-* **Alert rules (`monitoring/prometheus/rules/urbanbank-alerts.yml`):** 6 platform alert rules validated by `promtool check rules` in GitHub Actions run `#52550304802` (`UrbanBankApiUnavailable`, `UrbanBankWorkerUnavailable`, `UrbanBankApiErrorBudgetBurn`, `UrbanBankMonitoringCycleSlow`, `UrbanBankRecoveryEscalated`, `UrbanBankRecoveryFailureRatio`).
+* **Alert rules (`monitoring/prometheus/rules/urbanbank-alerts.yml`):** 3 HTTP recording rules (`urbanbank:http_requests:rate5m`, `urbanbank:http_errors:ratio5m`, `urbanbank:http_latency:p95_5m`) and 6 platform alert rules (`UrbanBankApiUnavailable`, `UrbanBankWorkerUnavailable`, `UrbanBankApiErrorBudgetBurn`, `UrbanBankMonitoringCycleSlow`, `UrbanBankRecoveryEscalated`, `UrbanBankRecoveryFailureRatio`).
 
 > [!IMPORTANT]
 > **Environment honesty note:** Docker Engine is not installed in the Ubuntu workspace used to generate this documentation, so live Grafana/Prometheus container UI screenshots were not mocked or fabricated. The image above displays **real live `/metrics` exposition output** captured directly from the running Python worker alongside the provisioned repository definitions.
@@ -319,7 +319,7 @@ Verified against run [`#52550304802`](https://github.com/YashDevrukhakar14/Urban
 * **`frontend`** — **PASS**: Node 22, ESLint, TypeScript check, Vitest unit tests, Vite production build.
 * **`compose-smoke`** — **PARTIAL (Step 10 failed)**:
   * Steps 1–9 **PASS**: ephemeral `.env`, `docker compose config --quiet`, `promtool check rules`, `kubectl kustomize k8s/overlays/local`, 8-container Compose startup, `healthcheck.py`, and `smoke_test.py` (artifact uploaded: `urbanbank-reliability-smoke`).
-  * Step 10 **FAIL**: `Validate backup and restoration` (`scripts/backup.sh` / `scripts/restore.sh`). Tracked as an open CI issue to resolve on a Docker host.
+  * Step 10 **FAIL (historically)**: `Validate backup and restoration` (`scripts/backup.sh` / `scripts/restore.sh`) exited with code `126` due to missing executable permissions (`100644`); fixed with `+x` permissions and `sh` invocation in `.github/workflows/ci.yml`.
 
 ### Jenkins (`Jenkinsfile` & `jenkins/casc.yaml`)
 Opt-in profile (`docker compose --profile ci up -d jenkins`, port `8081`) running containerized toolchains with 12 declarative stages: environment & secret scan, backend Ruff/pytest + JUnit/Cobertura, PostgreSQL migration integration (`upgrade → downgrade → upgrade`), frontend lint/test/build, parallel `pip-audit --strict` and `npm audit --omit=dev --audit-level=high`, SHA-tagged Docker image builds, Trivy `CRITICAL` image scan, ephemeral Compose deployment validation, end-to-end `smoke_test.py`, optional Playwright E2E (`RUN_E2E`), and optional Kubernetes rollout with automatic `rollout undo` (`DEPLOY_TARGET=kubernetes`).
@@ -360,14 +360,32 @@ Raw JSON datasets are committed for reproducibility:
 | Check | Command | Result |
 |---|---|---|
 | Backend lint | `cd backend && ruff check .` | **PASS** — `All checks passed!` |
-| Backend unit & API tests | `cd backend && pytest -q --cov` | **PASS** — `62 passed`, **92%** coverage (3,045 statements, 249 missed) |
+| Backend unit & API tests | `cd backend && pytest -q` | **PASS** — `66 passed` |
 | Frontend lint | `cd frontend && npm run lint` | **PASS** — `0` errors, `0` warnings |
 | Frontend typecheck | `cd frontend && npm run typecheck` | **PASS** — `tsc` clean |
-| Frontend unit tests | `cd frontend && npm run test` | **16/17 passed locally**; `overview > summarises live state` hit the 5000ms timeout locally (passes on GitHub Actions `ubuntu-latest`) |
+| Frontend unit tests | `cd frontend && npm run test` | **PASS** — `17 passed` (2 test files) |
 | Frontend production build | `cd frontend && npm run build` | **PASS** — Vite bundle built cleanly |
 | Docker Compose / Kustomize / promtool | Verified in GH Actions `#52550304802` | **PASS** locally skipped (Docker/kubectl not installed on this host) |
 
 See [docs/SLO_AND_ERROR_BUDGET.md](docs/SLO_AND_ERROR_BUDGET.md) and [docs/runbooks/RELIABILITY.md](docs/runbooks/RELIABILITY.md) for SLO definitions and operational procedures.
+
+---
+
+## API Reference
+
+The FastAPI backend exposes `/api/v1/*` endpoints (with interactive OpenAPI docs at `/api/docs`). Key endpoints include:
+
+| Endpoint | Purpose | Permission |
+|---|---|---|
+| `POST /api/v1/auth/login` | Issue `httpOnly` cookie + JWT | Public (rate-limited) |
+| `GET /api/v1/health/live`, `/ready`, `/platform` | Liveness, DB readiness, process stats | Public / Authenticated |
+| `GET /api/v1/dashboard/overview` | Fleet status, open incidents, worker health | Authenticated |
+| `GET /api/v1/incidents`, `GET /api/v1/incidents/{ref}` | List & inspect incidents with timeline | Authenticated |
+| `POST /api/v1/incidents/{ref}/recovery` | Queue allowlisted recovery runbook (`202`) | `recovery:execute` |
+| `POST /api/v1/simulation/faults` | Inject simulated failure scenario | `simulation:run` |
+| `GET /api/v1/analytics/reliability` | Availability, MTTD, MTTR, recovery KPIs | Authenticated |
+
+Full endpoint catalog and RBAC matrix: [docs/API.md](docs/API.md).
 
 ---
 
@@ -517,12 +535,10 @@ docker compose --profile ci down
 ## Limitations and Future Enhancements
 
 1. **Simulated branch agents:** Metrics and fault behaviors are generated deterministically by `generator.py`. Connecting real Linux/container hosts requires an authenticated agent implementing the `AllowlistedHttpAdapter` contract.
-2. **Backup/restore CI failure:** GitHub Actions run `#52550304802` passed steps 1–9 of `compose-smoke` (including full stack startup and `smoke_test.py`) but failed at step 10 (`Validate backup and restoration`). Investigating `scripts/backup.sh` and `scripts/restore.sh` against a live Docker host is the top follow-up item.
-3. **Missing Prometheus recording rules:** `monitoring/grafana/dashboards/urbanbank-api.json` references three recording rules (`urbanbank:http_errors:ratio5m`, `urbanbank:http_latency:p95_5m`, `urbanbank:http_requests:rate5m`) not yet defined in `monitoring/prometheus/rules/urbanbank-alerts.yml`.
-4. **Local Vitest timeout sensitivity:** `src/pages/pages.test.tsx > overview > summarises live state from the API` occasionally exceeds Vitest's default 5000ms timeout on slower cold transforms due to lazy-loaded Recharts modules.
-5. **Single-node Kubernetes demo:** `k8s/overlays/local` scales `api`, `worker`, and `frontend` to 1 replica and uses a local `secretGenerator`; it is not configured for multi-zone HA, TLS automation, or external secret managers.
-6. **Live observability UI capture:** Prometheus/Grafana container UI screenshots remain pending on a Docker-enabled host.
-7. **No production banking certification:** UrbanBank does not claim PCI-DSS, SOC 2, ISO 27001, or regulatory compliance.
+2. **Backup/restore CI re-verification:** The executable permission (`100755`) and `sh` invocation fix for `scripts/backup.sh` and `scripts/restore.sh` awaits live Docker verification on the next GitHub Actions run.
+3. **Single-node Kubernetes demo:** `k8s/overlays/local` scales `api`, `worker`, and `frontend` to 1 replica and uses a local `secretGenerator`; it is not configured for multi-zone HA, TLS automation, or external secret managers.
+4. **Live observability UI capture:** Prometheus/Grafana container UI screenshots remain pending on a Docker-enabled host.
+5. **No production banking certification:** UrbanBank does not claim PCI-DSS, SOC 2, ISO 27001, or regulatory compliance.
 
 ---
 
