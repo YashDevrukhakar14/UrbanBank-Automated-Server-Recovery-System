@@ -113,9 +113,9 @@ jobs:
         run: |
           set -eu
           export DEMO_USER_PASSWORD="$(grep '^DEMO_USER_PASSWORD=' .env | cut -d= -f2-)"
-          scripts/backup.sh
+          sh scripts/backup.sh
           backup="$(ls -1t backups/urbanbank-*.dump | head -n 1)"
-          scripts/restore.sh "$backup" --yes
+          sh scripts/restore.sh "$backup" --yes
           python3 scripts/healthcheck.py --base "$BASE_URL" --wait 120
           python3 scripts/smoke_test.py --base "$BASE_URL"
 
