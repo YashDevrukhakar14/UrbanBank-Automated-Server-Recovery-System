@@ -22,19 +22,16 @@ collector   rules       timeline,       execution   actions     probe +    MTTD/
 
 ## 2. Runtime components
 
-```
-                    ┌───────────────────────── docker compose network ─────────────────────────┐
- browser ──:8080──► │ frontend (nginx, static SPA) ──/api──► api (FastAPI, uvicorn N workers) │
-                    │                                            │   ▲                          │
-                    │                                            ▼   │ SQL                      │
-                    │                                       postgres 16 ◄──── worker (single  │
-                    │                                            ▲             leader, advisory│
-                    │                                            │             lock)           │
-                    │  prometheus ──scrape──► api:8000/metrics, worker:9100/metrics,           │
-                    │                         postgres-exporter:9187                            │
-                    │  grafana :3001 ──query──► prometheus                                      │
-                    └───────────────────────────────────────────────────────────────────────────┘
- jenkins :8081 (compose profile "ci") ── builds/tests/images ── deploys via compose or kubectl
+```mermaid
+flowchart LR
+    Browser["Browser (Operator)"] -->|"HTTP :8080"| Frontend["frontend (nginx + React 18 SPA)"]
+    Frontend -->|"/api/v1/*"| API["api (FastAPI, uvicorn)"]
+    API -->|"SQLAlchemy Async"| Postgres[("PostgreSQL 16.4")]
+    Worker["worker (python -m app.worker)"] -->|"pg_try_advisory_lock + FOR UPDATE SKIP LOCKED"| Postgres
+    Prometheus["Prometheus :9090"] -->|"scrape /metrics"| API
+    Prometheus -->|"scrape :9100/metrics"| Worker
+    Prometheus -->|"scrape :9187"| Exporter["postgres-exporter"]
+    Grafana["Grafana :3001"] -->|"PromQL"| Prometheus
 ```
 
 | Component | Responsibility | Scales |
@@ -96,11 +93,20 @@ Schema migrations live in `backend/alembic/versions/` and ORM models in `backend
 
 ## 5. Incident lifecycle
 
-```
-           ┌──────────────────────────────────────────────────────┐
-detected ──► acknowledged ──► investigating ──► recovery_in_progress ──► resolved ──► closed
-   │              │                ▲                   │                   │
-   └──────────────┴────────────────┴── recovery failed ┘                   └─ reopen ─► investigating
+```mermaid
+stateDiagram-v2
+    [*] --> detected: Firing alert >= min_severity
+    detected --> acknowledged: Operator ack
+    detected --> investigating: Operator investigate
+    detected --> recovery_in_progress: Runbook queued / auto-recovery
+    acknowledged --> investigating: Operator investigate
+    acknowledged --> recovery_in_progress: Runbook queued
+    investigating --> recovery_in_progress: Runbook queued
+    recovery_in_progress --> resolved: Fresh probe passes all rules
+    recovery_in_progress --> investigating: Retries exhausted (escalated = true)
+    resolved --> closed: Operator close
+    resolved --> investigating: Reopen incident
+    closed --> [*]
 ```
 
 * `detected`: opened by the worker when a firing alert of severity ≥ the
@@ -130,7 +136,7 @@ commands.
 
 | Target | Status | Notes |
 |---|---|---|
-| Docker Compose | Primary | `docker compose up -d`; see QUICK_START.md |
-| Kubernetes (kustomize) | Optional | `k8s/overlays/local`; single-node clusters are **not** HA |
-| Ansible | Optional | Prepares a Linux host and deploys the compose stack |
-| Jenkins | CI/CD | `docker compose --profile ci up -d jenkins` on :8081 |
+| Docker Compose | Primary | `docker compose up -d --build`; see [README.md](../README.md#installation-and-deployment) |
+| Kubernetes (Kustomize) | Local demo | `k8s/overlays/local`; single-node clusters are **not** HA |
+| GitHub Actions | CI | `.github/workflows/ci.yml` (backend, frontend, compose-smoke) |
+| Jenkins | Optional CI/CD | `docker compose --profile ci up -d jenkins` on `:8081` |
